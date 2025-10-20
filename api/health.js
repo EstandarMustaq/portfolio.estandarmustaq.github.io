@@ -1,13 +1,13 @@
-'use strict';
+"use strict";
 
-const os = require('os');
-const path = require('path');
-const fs = require('fs').promises;
+const os = require("os");
+const path = require("path");
+const fs = require("fs").promises;
 
 /**
  * Safe env keys to show in the payload (not secrets).
  */
-const SAFE_ENV_KEYS = ['NODE_ENV', 'VERCEL', 'VERCEL_ENV', 'VERCEL_URL'];
+const SAFE_ENV_KEYS = ["NODE_ENV", "VERCEL", "VERCEL_ENV", "VERCEL_URL"];
 
 // Safe snapshot of a few env vars
 function getSafeEnv() {
@@ -21,8 +21,8 @@ function getSafeEnv() {
 // Read package.json safely (name + version)
 async function readPackageInfo() {
   try {
-    const pjsonPath = path.join(process.cwd(), 'package.json');
-    const raw = await fs.readFile(pjsonPath, 'utf8');
+    const pjsonPath = path.join(process.cwd(), "package.json");
+    const raw = await fs.readFile(pjsonPath, "utf8");
     const pj = JSON.parse(raw);
     return { name: pj.name, version: pj.version };
   } catch (e) {
@@ -32,27 +32,31 @@ async function readPackageInfo() {
 
 // Deep check: SMTP verify (only when asked)
 async function checkSmtp(timeoutMs = 4000) {
-  if (!process.env.SMTP_HOST || !process.env.SMTP_USER || !process.env.SMTP_PASS) {
-    return { ok: null, reason: 'SMTP not configured' };
+  if (
+    !process.env.SMTP_HOST ||
+    !process.env.SMTP_USER ||
+    !process.env.SMTP_PASS
+  ) {
+    return { ok: null, reason: "SMTP not configured" };
   }
   let nodemailer;
   try {
-    nodemailer = require('nodemailer');
+    nodemailer = require("nodemailer");
   } catch (e) {
-    return { ok: null, reason: 'nodemailer not installed' };
+    return { ok: null, reason: "nodemailer not installed" };
   }
 
   const transporter = nodemailer.createTransport({
     host: process.env.SMTP_HOST,
-    port: parseInt(process.env.SMTP_PORT || '587', 10),
-    secure: (String(process.env.SMTP_SECURE || 'false').toLowerCase() === 'true'),
+    port: parseInt(process.env.SMTP_PORT || "587", 10),
+    secure: String(process.env.SMTP_SECURE || "false").toLowerCase() === "true",
     auth: {
       user: process.env.SMTP_USER,
-      pass: process.env.SMTP_PASS
+      pass: process.env.SMTP_PASS,
     },
     connectionTimeout: 4000,
     greetingTimeout: 4000,
-    tls: { minVersion: 'TLSv1.2' }
+    tls: { minVersion: "TLSv1.2" },
   });
 
   const start = Date.now();
@@ -61,13 +65,18 @@ async function checkSmtp(timeoutMs = 4000) {
   // timeout guard
   const race = Promise.race([
     verifyPromise.then(() => ({ ok: true, durationMs: Date.now() - start })),
-    new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), timeoutMs))
+    new Promise((_, rej) =>
+      setTimeout(() => rej(new Error("timeout")), timeoutMs)
+    ),
   ]);
 
   try {
     return await race;
   } catch (err) {
-    return { ok: false, reason: err && err.message ? err.message : String(err) };
+    return {
+      ok: false,
+      reason: err && err.message ? err.message : String(err),
+    };
   }
 }
 
@@ -76,21 +85,34 @@ async function checkSmtp(timeoutMs = 4000) {
  * Fallback to process.env.VERCEL_REGION or null.
  */
 function extractVercelInfoFromHeader(req) {
-  const header = (req && req.headers && (req.headers['x-vercel-id'] || req.headers['x-now-id'])) || null;
-  if (!header) return { raw: null, region: process.env.VERCEL_REGION || null, instanceId: null };
+  const header =
+    (req &&
+      req.headers &&
+      (req.headers["x-vercel-id"] || req.headers["x-now-id"])) ||
+    null;
+  if (!header)
+    return {
+      raw: null,
+      region: process.env.VERCEL_REGION || null,
+      instanceId: null,
+    };
 
   try {
-    const parts = String(header).split('::').filter(Boolean); // removes empty entries
+    const parts = String(header).split("::").filter(Boolean); // removes empty entries
     const len = parts.length;
     const instanceId = len >= 1 ? parts[len - 1] : null;
-    const region = len >= 2 ? parts[len - 2] : (process.env.VERCEL_REGION || null);
+    const region =
+      len >= 2 ? parts[len - 2] : process.env.VERCEL_REGION || null;
 
     return { raw: String(header), region, instanceId };
   } catch (e) {
-    return { raw: String(header), region: process.env.VERCEL_REGION || null, instanceId: null };
+    return {
+      raw: String(header),
+      region: process.env.VERCEL_REGION || null,
+      instanceId: null,
+    };
   }
 }
-
 
 /**
  * Compose vercel/deployment info safely from headers + envs
@@ -98,13 +120,15 @@ function extractVercelInfoFromHeader(req) {
 function getVercelMeta(req) {
   const hdr = extractVercelInfoFromHeader(req);
 
-  const deploymentId = process.env.VERCEL_DEPLOYMENT_ID ||
-                       process.env.VERCEL_GIT_COMMIT_SHA ||
-                       process.env.VERCEL_GITHUB_COMMIT_SHA ||
-                       null;
+  const deploymentId =
+    process.env.VERCEL_DEPLOYMENT_ID ||
+    process.env.VERCEL_GIT_COMMIT_SHA ||
+    process.env.VERCEL_GITHUB_COMMIT_SHA ||
+    null;
 
   const url = process.env.VERCEL_URL || null;
-  const gitRef = process.env.VERCEL_GIT_COMMIT_REF || process.env.VERCEL_GIT_BRANCH || null;
+  const gitRef =
+    process.env.VERCEL_GIT_COMMIT_REF || process.env.VERCEL_GIT_BRANCH || null;
 
   return {
     region: hdr.region,
@@ -112,20 +136,20 @@ function getVercelMeta(req) {
     xVercelIdRaw: hdr.raw,
     deploymentId,
     url,
-    gitRef
+    gitRef,
   };
 }
 
 module.exports = async (req, res) => {
   // Allow OPTIONS preflight
-  if (req.method === 'OPTIONS') {
-    res.setHeader('Allow', 'GET,HEAD,OPTIONS,POST');
+  if (req.method === "OPTIONS") {
+    res.setHeader("Allow", "GET,HEAD,OPTIONS,POST");
     return res.status(204).end();
   }
 
-  if (req.method !== 'GET' && req.method !== 'HEAD' && req.method !== 'POST') {
-    res.setHeader('Allow', 'GET,HEAD,OPTIONS,POST');
-    return res.status(405).json({ ok: false, message: 'Method not allowed' });
+  if (req.method !== "GET" && req.method !== "HEAD" && req.method !== "POST") {
+    res.setHeader("Allow", "GET,HEAD,OPTIONS,POST");
+    return res.status(405).json({ ok: false, message: "Method not allowed" });
   }
 
   const now = new Date();
@@ -144,50 +168,57 @@ module.exports = async (req, res) => {
     node: process.version,
     os: `${os.type()} ${os.arch()}`,
     memory: {
-      rss: Math.round(mem.rss / 1024 / 1024) + 'MB',
-      heapUsed: Math.round(mem.heapUsed / 1024 / 1024) + 'MB'
+      rss: Math.round(mem.rss / 1024 / 1024) + "MB",
+      heapUsed: Math.round(mem.heapUsed / 1024 / 1024) + "MB",
     },
     service: {
       name: pkg.name || null,
-      version: pkg.version || null
+      version: pkg.version || null,
     },
     env: getSafeEnv(),
-    vercel: vercelMeta
+    vercel: vercelMeta,
   };
 
   // Echo important Vercel headers for correlation (if available)
   if (vercelMeta && vercelMeta.xVercelIdRaw) {
-    res.setHeader('x-vercel-id', vercelMeta.xVercelIdRaw);
+    res.setHeader("x-vercel-id", vercelMeta.xVercelIdRaw);
   }
   if (vercelMeta && vercelMeta.deploymentId) {
-    res.setHeader('x-vercel-deployment-id', String(vercelMeta.deploymentId));
+    res.setHeader("x-vercel-deployment-id", String(vercelMeta.deploymentId));
   }
   if (vercelMeta && vercelMeta.url) {
-    res.setHeader('x-vercel-url', String(vercelMeta.url));
+    res.setHeader("x-vercel-url", String(vercelMeta.url));
   }
 
   // Add health-check timestamp header
-  res.setHeader('x-health-check-time', nowIso);
+  res.setHeader("x-health-check-time", nowIso);
 
   // Determine whether deep checks are requested (explicit)
-  const wantDeep = (req.method === 'POST' && req.body && req.body.deep) ||
-                   (req.query && (req.query.deep === '1' || req.query.deep === 'true'));
+  const wantDeep =
+    (req.method === "POST" && req.body && req.body.deep) ||
+    (req.query && (req.query.deep === "1" || req.query.deep === "true"));
 
   if (!wantDeep) {
     // short cache for monitoring pings
-    res.setHeader('Cache-Control', 'public, max-age=5, stale-while-revalidate=10');
+    res.setHeader(
+      "Cache-Control",
+      "public, max-age=5, stale-while-revalidate=10"
+    );
     return res.status(200).json(payload);
   }
 
   // deep checks - no cache
-  res.setHeader('Cache-Control', 'no-store');
+  res.setHeader("Cache-Control", "no-store");
 
   const checks = { smtp: null };
 
   try {
     checks.smtp = await checkSmtp(4000);
   } catch (err) {
-    checks.smtp = { ok: false, reason: err && err.message ? err.message : String(err) };
+    checks.smtp = {
+      ok: false,
+      reason: err && err.message ? err.message : String(err),
+    };
   }
 
   payload.checks = checks;

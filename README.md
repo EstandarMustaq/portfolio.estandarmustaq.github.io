@@ -5,7 +5,8 @@
 [![Status](https://img.shields.io/badge/status-active-brightgreen)]()
 [![Tech](https://img.shields.io/badge/tech-JS%20%7C%20React%20%7C%20Node.js-blue)]()
 
-## About   
+## About
+
 This portfolio is simple and minimalist, I present projects developed during the studies and successfully completed. using a variety of technologies, including JavaScript, React, next.js Node.js, flack, mongodb, and sqlite.
 
 ## Contact
